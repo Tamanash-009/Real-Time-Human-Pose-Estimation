@@ -1,3 +1,4 @@
+from curl_counter import CurlCounter
 import cv2
 import time
 from pose_detector import PoseDetector
@@ -21,6 +22,7 @@ def main():
     # 0: Full skeleton + angles (Default mode)
     # 1: Full skeleton
     # 2: Only landmarks
+    counter = CurlCounter()
     display_mode = 0  
 
     print("--- Controls ---")
@@ -48,23 +50,15 @@ def main():
         show_skeleton = (display_mode == 0 or display_mode == 1)
         img = detector.draw_landmarks(img, show_skeleton=show_skeleton)
         
-        # Determine and draw specific posture features if landmarks exist
-        if len(lmList) != 0 and display_mode == 0:
-            # Example: Track right arm curl (shoulder: 12, elbow: 14, wrist: 16)
-            # Find the internal angle
-            right_arm_angle = detector.find_angle(img, 12, 14, 16, draw=True)
-            
-            # Posture detection logic based on the right arm angle
-            if right_arm_angle is not None:
-                posture_status = "Resting"
-                if right_arm_angle < 50:
-                    posture_status = "Curl: UP"
-                elif right_arm_angle > 140:
-                    posture_status = "Curl: DOWN"
-                
-                # Display the posture detection status on screen
-                cv2.putText(img, f"Right Arm: {posture_status}", (20, 100), 
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 0), 2)
+        visible = len(lmList) > 16 and all(lmList[i][4] >= 0.6 for i in (12, 14, 16))
+        angle = detector.find_angle(img, 12, 14, 16, draw=display_mode == 0) if visible else None
+        counter.update(angle)
+        prompt = counter.phase if visible else "Show right arm"
+        cv2.rectangle(img, (12, 64), (min(img.shape[1], 355), 150), (32, 25, 21), -1)
+        cv2.putText(img, f"REPS  {counter.count:02}   /   {prompt}", (24, 99),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.67, (194, 255, 119), 2, cv2.LINE_AA)
+        cv2.putText(img, "RIGHT ARM    R  Reset", (24, 132),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.52, (222, 222, 222), 1, cv2.LINE_AA)
 
         # Calculate FPS
         cTime = time.time()
@@ -87,6 +81,8 @@ def main():
         key = cv2.waitKey(1) & 0xFF
         if key == ord('q'):  # Quit
             break
+        elif key == ord('r'):
+            counter = CurlCounter()
         elif key == ord('m'):  # Switch mode
             display_mode = (display_mode + 1) % 3
 
